@@ -2,7 +2,7 @@ name: engineering assurance
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'codex/observability-qualification-*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      AUDIT_DIR: ${{ runner.temp }}/xpqa-audit
+      AUDIT_DIR: ${{ github.workspace }}/../xpqa-audit
       VERIFIER_REF: ${{ vars.XPQA_VERIFIER_REF }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -71,7 +71,7 @@ jobs:
         if: always()
         with:
           name: engineering-assurance
-          path: ${{ runner.temp }}/xpqa-audit
+          path: ${{ env.AUDIT_DIR }}
           if-no-files-found: error
       - name: Enforce validated candidate and compatible comparison
         if: always()
