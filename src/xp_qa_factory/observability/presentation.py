@@ -21,7 +21,7 @@ def presentation_files(report: dict) -> set[str]:
     return set(FILES)
 
 
-STYLE = """.row{flex-wrap:wrap}.row>*{min-width:0;overflow-wrap:anywhere}.tile{min-width:0;overflow-wrap:anywhere}a:focus-visible,summary:focus-visible{outline:3px solid #14618e;outline-offset:3px}*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f3f6fa;color:#17283d;font:15px/1.55 system-ui,sans-serif}header{background:#10273e;color:#fff;padding:40px 5% 32px}header p{max-width:800px;color:#c5d6e7}h1{font-size:36px;letter-spacing:-1px;margin:8px 0}h2{font-size:24px;letter-spacing:-.4px;margin:0 0 16px}h3{margin:0 0 8px;font-size:18px}h4{margin:16px 0 6px}p{margin:8px 0 12px}main{max-width:1240px;margin:auto;padding:26px 24px 60px}nav{position:sticky;top:0;background:#fff;z-index:3;border-bottom:1px solid #dce4ed;padding:12px 5%;display:flex;flex-wrap:wrap;gap:18px;font-size:13px}a{color:#14618e;text-underline-offset:3px}nav a{font-weight:600;text-decoration:none}section{scroll-margin-top:80px;margin-bottom:32px}article,details.panel{background:#fff;border:1px solid #dce4ed;border-radius:12px;padding:20px;margin:12px 0;box-shadow:0 2px 6px #152a4010}.eyebrow{font-size:12px;letter-spacing:1.4px;font-weight:700;text-transform:uppercase}.muted{color:#576b80}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.tile{background:#fff;border:1px solid #dce4ed;border-radius:10px;padding:18px}.number{font-size:32px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}.pass{color:#08704b}.fail{color:#b22936}.unknown{color:#946300}.observed,.not_required{color:#50657a}.state{font-weight:700;text-transform:uppercase;font-size:12px;letter-spacing:.4px}.bar{height:11px;background:#e5ebf2;border-radius:4px;position:relative;margin:9px 0 5px}.fill{height:100%;border-radius:4px;background:#537ea1}.fill.fail{background:#c45b54}.fill.pass{background:#168664}.marker{position:absolute;top:-3px;height:17px;border-left:2px solid #17283d}.row{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.metric{border-top:1px solid #e4eaf0;padding:12px 0}.small{font-size:13px}.tag{display:inline-block;background:#eef3f7;border-radius:5px;padding:3px 8px;margin:2px 4px 2px 0;font-size:12px}summary{cursor:pointer;font-weight:650}details{margin:10px 0}details>div{padding-top:10px}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:9px 10px;text-align:left;border-bottom:1px solid #e4eaf0;vertical-align:top}th{background:#edf3f8;white-space:nowrap}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f8;padding:12px;border-radius:7px;font:12px/1.5 ui-monospace,monospace}code{overflow-wrap:anywhere} .finding{border-top:1px solid #e0e7ef;padding:12px 0}.step{font-size:12px;font-weight:700;color:#607990;letter-spacing:1px;text-transform:uppercase}.hot{font-weight:650}.links{display:flex;flex-wrap:wrap;gap:12px}footer{border-top:1px solid #dce4ed;padding-top:16px;color:#576b80}@media(max-width:650px){header{padding:26px 18px}h1{font-size:28px}main{padding:18px 12px}article,details.panel{padding:14px}nav{gap:10px;position:static}.grid{grid-template-columns:1fr 1fr}}@media print{nav{display:none}body{background:white}article{box-shadow:none}}"""
+STYLE = """.row{flex-wrap:wrap}.row>*{min-width:0;overflow-wrap:anywhere}.tile{min-width:0;overflow-wrap:anywhere}a:focus-visible,summary:focus-visible{outline:3px solid #14618e;outline-offset:3px}*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f3f6fa;color:#17283d;font:15px/1.55 system-ui,sans-serif}header{background:#10273e;color:#fff;padding:40px 5% 32px}header p{max-width:800px;color:#c5d6e7}h1{font-size:36px;letter-spacing:-1px;margin:8px 0}h2{font-size:24px;letter-spacing:-.4px;margin:0 0 16px}h3{margin:0 0 8px;font-size:18px}h4{margin:16px 0 6px}p{margin:8px 0 12px}main{max-width:1240px;margin:auto;padding:26px 24px 60px}nav{position:sticky;top:0;background:#fff;z-index:3;border-bottom:1px solid #dce4ed;padding:12px 5%;display:flex;flex-wrap:wrap;gap:18px;font-size:13px}a{color:#14618e;text-underline-offset:3px}nav a{font-weight:600;text-decoration:none}section{scroll-margin-top:80px;margin-bottom:32px}article,details.panel{background:#fff;border:1px solid #dce4ed;border-radius:12px;padding:20px;margin:12px 0;box-shadow:0 2px 6px #152a4010}.eyebrow{font-size:12px;letter-spacing:1.4px;font-weight:700;text-transform:uppercase}.muted{color:#576b80}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.tile{background:#fff;border:1px solid #dce4ed;border-radius:10px;padding:18px}.number{font-size:32px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}.pass{color:#08704b}.fail{color:#b22936}.unknown{color:#946300}.observed,.not_required{color:#50657a}.state{font-weight:700;text-transform:uppercase;font-size:12px;letter-spacing:.4px}.bar{height:11px;background:#e5ebf2;border-radius:4px;position:relative;margin:9px 0 5px}.fill{height:100%;border-radius:4px;background:#537ea1}.fill.fail{background:#c45b54}.fill.pass{background:#168664}.marker{position:absolute;top:-3px;height:17px;border-left:2px solid #17283d}.row{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.metric{border-top:1px solid #e4eaf0;padding:12px 0}.small{font-size:13px}.tag{display:inline-block;background:#eef3f7;border-radius:5px;padding:3px 8px;margin:2px 4px 2px 0;font-size:12px}summary{cursor:pointer;font-weight:650}details{margin:10px 0}details>div{padding-top:10px}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:9px 10px;text-align:left;border-bottom:1px solid #e4eaf0;vertical-align:top}th{background:#edf3f8;white-space:nowrap}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f8;padding:12px;border-radius:7px;font:12px/1.5 ui-monospace,monospace}code{overflow-wrap:anywhere} .finding{border-top:1px solid #e0e7ef;padding:12px 0}.step{font-size:12px;font-weight:700;color:#50677d;letter-spacing:1px;text-transform:uppercase}.hot{font-weight:650}.links{display:flex;flex-wrap:wrap;gap:12px}footer{border-top:1px solid #dce4ed;padding-top:16px;color:#576b80}@media(max-width:650px){header{padding:26px 18px}h1{font-size:28px}main{padding:18px 12px}article,details.panel{padding:14px}nav{gap:10px;position:static}.grid{grid-template-columns:1fr 1fr}}@media print{nav{display:none}body{background:white}article{box-shadow:none}}"""
 
 
 def e(value: Any) -> str:
@@ -64,7 +64,7 @@ def evidence_link(name: Any, output: Path) -> str:
 def metric_html(m: dict, compact: bool = False) -> str:
     val = m["value"]
     unit = "%" if m["unit"] == "%" and val is not None else ""
-    out = f'<div class="metric"><div class="row"><strong>{e(m["title"])}</strong><strong>{e(value_text(val))}{unit} Â· {status(m["status"])}</strong></div>'
+    out = f'<div class="metric"><div class="row"><strong>{e(m["title"])}</strong><strong>{e(value_text(val))}{unit} · {status(m["status"])}</strong></div>'
     if m["unit"] == "%" and type(val) in (int, float) and 0 <= val <= 100:
         css = m["status"] if m["status"] in ("pass", "fail") else ""
         gate = m.get("policy_gate") or {}
@@ -106,7 +106,7 @@ def design_html(design: dict) -> str:
 
 def provider_html(p: dict, output: Path, index: int) -> str:
     name = p["provider"]
-    body = f'<article id="provider-{index}"><div class="row"><h3>{e(name)} Â· {e(p["tool"])}</h3>{status(p["policy_status"])}</div><p>{e(p["explanation"])}</p><p class="small muted">Version: {e(p["version"])} Â· {len(p["findings"])} native or derived records</p>'
+    body = f'<article id="provider-{index}"><div class="row"><h3>{e(name)} · {e(p["tool"])}</h3>{status(p["policy_status"])}</div><p>{e(p["explanation"])}</p><p class="small muted">Version: {e(p["version"])} · {len(p["findings"])} native or derived records</p>'
     body += (
         "<details><summary>Measurements and definitions</summary>"
         + "".join(metric_html(m) for m in p["metrics"])
@@ -117,7 +117,7 @@ def provider_html(p: dict, output: Path, index: int) -> str:
     lookup = {f["id"]: f for f in p["findings"]}
     for g in p["groups"]:
         body += (
-            f"<details><summary>{e(g['label'])} Â· {g['count']} records</summary><div><p>{e(g['explanation'])}</p><p>{e(g['next_action'])}</p>"
+            f"<details><summary>{e(g['label'])} · {g['count']} records</summary><div><p>{e(g['explanation'])}</p><p>{e(g['next_action'])}</p>"
             + "".join(finding_html(lookup[i], output) for i in g["finding_ids"])
             + "</div></details>"
         )
@@ -127,7 +127,7 @@ def provider_html(p: dict, output: Path, index: int) -> str:
         + raw(p["raw_measurements"])
     )
     for a in p["artifacts"]:
-        body += f'<p class="small">{evidence_link(a["path"], output)} Â· <code>{e(a["sha256"])}</code></p>'
+        body += f'<p class="small">{evidence_link(a["path"], output)} · <code>{e(a["sha256"])}</code></p>'
     return body + "</details></article>"
 
 
@@ -165,7 +165,7 @@ def render_html(summary: dict, output: Path) -> str:
     parts.append('</article><article><h3>Provider navigation</h3><div class="grid">')
     for i, p in enumerate(summary["providers"]):
         parts.append(
-            f'<div><a href="#provider-{i}">{e(p["provider"])}</a><div class="small">{status(p["policy_status"])} Â· {len(p["findings"])} records</div></div>'
+            f'<div><a href="#provider-{i}">{e(p["provider"])}</a><div class="small">{status(p["policy_status"])} · {len(p["findings"])} records</div></div>'
         )
     parts.append(
         '</div></article></section><section id="blockers"><div class="step">02 / Priorities</div><h2>Why the policy did not pass</h2>'
@@ -178,7 +178,7 @@ def render_html(summary: dict, output: Path) -> str:
             else ""
         )
         groups = "".join(
-            f'<span class="tag">{e(g["label"])} Â· {g["count"]}</span>' for g in b["finding_groups"]
+            f'<span class="tag">{e(g["label"])} · {g["count"]}</span>' for g in b["finding_groups"]
         )
         parts.append(
             f'<article><div class="row"><h3>{e(b["gate"])}</h3>{status(b["status"])}</div><p>{e(b["explanation"])}</p>{groups}<p><strong>Next action:</strong> {e(b["next_action"])}</p><p><strong>Establishes:</strong> {e(b["establishes"])}</p><p><strong>Limitations:</strong> {e(b["limitations"])}</p>{link}</article>'
@@ -215,7 +215,7 @@ def render_html(summary: dict, output: Path) -> str:
                 )
             }
         )
-        + "</article></section><footer>XP QA Factory Â· Evidence-driven engineering Â· Native observations are not universal quality judgments.</footer></main></body></html>"
+        + "</article></section><footer>XP QA Factory · Evidence-driven engineering · Native observations are not universal quality judgments.</footer></main></body></html>"
     )
     return "".join(parts)
 
@@ -247,7 +247,7 @@ def render_markdown(summary: dict) -> str:
     ]
     for b in summary["blockers"]:
         lines += [
-            f"### {md_text(b['gate'])} â€” {b['status']}",
+            f"### {md_text(b['gate'])} — {b['status']}",
             "",
             md_text(b["explanation"]),
             "",
