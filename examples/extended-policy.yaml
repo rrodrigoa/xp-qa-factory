@@ -1,0 +1,22 @@
+schema: 1
+sources: [src]
+tests: [tests]
+providers: [inventory, coverage, architecture, ruff, radon, radon-mi, pyright, bandit, grimp, cosmic-ray]
+required: [inventory, coverage, architecture, ruff, radon, radon-mi, pyright, bandit, grimp, cosmic-ray]
+thresholds:
+  line: 95
+  branch: 95
+  function_entry: 100
+  block: 95
+  class_method_entry: 100
+  class_all_methods_entry: 100
+metric_gates:
+  - {provider: cosmic-ray, metric: mutation_score, op: ge, value: 90}
+options:
+  packages: [your_package]
+  architecture:
+    forbid_cycles: true
+    forbidden_imports:
+      - {id: domain-must-not-import-infrastructure, source: your_package.domain, target: your_package.infrastructure}
+  mutation_timeout: 30
+timeout: 3600

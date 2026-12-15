@@ -1,0 +1,25 @@
+schema: 1
+sources: [src]
+tests: [tests]
+providers: [inventory, import_contracts, symbolic_search]
+required: [inventory, import_contracts]
+timeout: 180
+external:
+  - name: import_contracts
+    tool: Import Linter
+    argv: [lint-imports, --config, /trusted/policy/import-linter.ini]
+    version_argv: [lint-imports, --version]
+    format: text
+    success_codes: [0]
+    finding_codes: [1]
+    establishes: Native import contract evaluation under the configured architecture rules.
+    limitations: Import rules are only as complete as the independent contract and analysis scope.
+  - name: symbolic_search
+    tool: CrossHair
+    argv: [crosshair, check, src/your_package]
+    version_argv: [python, -c, "from importlib.metadata import version; print(version('crosshair-tool'))"]
+    format: crosshair
+    success_codes: [0]
+    finding_codes: [1]
+    establishes: Native symbolic counterexample search.
+    limitations: No discovered counterexample is not a mathematical proof. Contracts must be independently approved.
