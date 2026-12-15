@@ -3,6 +3,9 @@ from typing import Any
 
 import yaml
 
+from .observability.presentation import PRESENTATION, write_presentation
+from .observability.identity import evaluation_identity
+
 
 def _text(value: Any) -> str:
     text = (
@@ -22,6 +25,8 @@ def _text(value: Any) -> str:
 
 
 def write_reports(output: Path, report: dict[str, Any]) -> None:
+    report["evaluation_identity"] = evaluation_identity()
+    report["presentation"] = PRESENTATION
     (output / "report.yaml").write_text(
         yaml.safe_dump(report, sort_keys=False, allow_unicode=True), encoding="utf-8"
     )
@@ -107,3 +112,4 @@ def write_reports(output: Path, report: dict[str, Any]) -> None:
             lines.append(f"- `{_text(a['path'])}` — SHA-256 `{a['sha256']}`")
     lines += ["", "## Trust boundary", "", _text(report["trust_boundary"]), ""]
     (output / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    write_presentation(output, report)
