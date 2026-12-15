@@ -91,3 +91,4 @@ wheel==0.48.0
 yarl==1.25.1
 yattag==1.16.1
 z3-solver==5.5.0.0
+pyyaml-ft==8.0.0; python_version >= "3.13" and platform_system != "Windows"

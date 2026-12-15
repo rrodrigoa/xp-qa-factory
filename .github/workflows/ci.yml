@@ -18,14 +18,14 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: |
           python -m pip install -r resources/verification-requirements.txt
-          python -m pip install --no-deps .
+          python -m pip install --no-deps --no-build-isolation .
           python -m pip check
       - run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/regression"
           python -m pip freeze > "$RUNNER_TEMP/regression/toolchain.txt"
           python -m pytest --cov=xp_qa_factory --cov-report=term-missing --junitxml="$RUNNER_TEMP/regression/pytest.xml" 2>&1 | tee "$RUNNER_TEMP/regression/pytest.log"
-      - run: python -m build
+      - run: python -m build --no-isolation
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
