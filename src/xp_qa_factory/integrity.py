@@ -5,6 +5,7 @@ from typing import Any
 import yaml
 
 from .workspace import digest, write_json
+from .observability.presentation import presentation_files
 
 MANIFEST = "bundle-manifest.json"
 SIGNATURE = "bundle-manifest.sig"
@@ -30,6 +31,7 @@ def _safe_path(root: Path, name: str) -> Path:
 def build_manifest(root: Path, report: dict[str, Any]) -> dict[str, Any]:
     root = root.resolve()
     names = {"report.yaml", "report.md", "source-manifest.json", "policy.yaml"}
+    names.update(presentation_files(report))
     names.update(a["path"] for provider in report["providers"] for a in provider["artifacts"])
     names.update("trusted-inputs/" + n for n in report.get("trusted_inputs", {}))
     files = {name: digest(_safe_path(root, name)) for name in sorted(names)}
@@ -57,7 +59,7 @@ def verify_bundle(root: Path, public_key: Path | None = None) -> dict[str, Any]:
     report = yaml.safe_load(_safe_path(root, "report.yaml").read_text(encoding="utf-8"))
     if not isinstance(report, dict) or report.get("schema") != "xp-qa-factory/report/v1":
         raise ValueError("Invalid bundle report schema")
-    expected_names = set(required)
+    expected_names = set(required) | presentation_files(report)
     for provider in report["providers"]:
         for item in provider["artifacts"]:
             name = item["path"]

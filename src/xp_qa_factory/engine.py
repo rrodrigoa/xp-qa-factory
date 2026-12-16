@@ -17,6 +17,7 @@ from .providers.mutation import CosmicRayProvider
 from .providers.mutmut import MutmutProvider
 from .providers.native import ExternalProvider, NativeProvider
 from .report import write_reports
+from .observability.design import enrich_architecture
 from .runner import CommandRunner, Runner
 from .workspace import digest, discover, manifest, resolve_paths, write_json
 
@@ -92,7 +93,7 @@ class Factory:
         results = []
         for name in policy.providers:
             try:
-                result = providers[name].analyze(context)
+                result = enrich_architecture(providers[name].analyze(context))
             except Exception as exc:
                 result = Result(
                     name,

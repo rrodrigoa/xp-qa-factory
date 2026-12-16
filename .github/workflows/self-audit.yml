@@ -1,0 +1,85 @@
+name: engineering assurance
+on:
+  pull_request:
+  push:
+    branches: [main, 'codex/observability-qualification-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  self-audit:
+    name: self-audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      AUDIT_DIR: ${{ github.workspace }}/xpqa-audit
+      VERIFIER_REF: ${{ vars.XPQA_VERIFIER_REF }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13.18'
+      - name: Require operator-controlled evaluator revision
+        run: |
+          mkdir -p "$AUDIT_DIR"
+          printf '%s\n' "$VERIFIER_REF" > "$AUDIT_DIR/verifier-ref.txt"
+          test "${#VERIFIER_REF}" = 40
+          [[ "$VERIFIER_REF" =~ ^[0-9a-f]{40}$ ]]
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.VERIFIER_REF }}
+          path: verifier
+          persist-credentials: false
+      - name: Install pinned verification toolchain
+        run: |
+          python -m pip install -r verifier/resources/verification-requirements.txt
+          python -m pip install --no-deps --no-build-isolation ./verifier
+          python -m pip check
+          python -m pip freeze > "$AUDIT_DIR/toolchain.txt"
+          git -C verifier rev-parse HEAD > "$AUDIT_DIR/verifier-commit.txt"
+          git -C candidate rev-parse HEAD > "$AUDIT_DIR/candidate-commit.txt"
+          cp verifier/examples/self-audit-policy.yaml "$AUDIT_DIR/policy.yaml"
+          sha256sum "$AUDIT_DIR/policy.yaml" > "$AUDIT_DIR/policy.sha256"
+      - name: Evaluate with preserved policy
+        run: |
+          set +e
+          xp-qa "$GITHUB_WORKSPACE/candidate" --policy "$AUDIT_DIR/policy.yaml" --output "$AUDIT_DIR/candidate" --run-tests
+          echo $? > "$AUDIT_DIR/candidate-exit.txt"
+          if [ -d baseline ]; then
+            git -C baseline rev-parse HEAD > "$AUDIT_DIR/baseline-commit.txt"
+            xp-qa "$GITHUB_WORKSPACE/baseline" --policy "$AUDIT_DIR/policy.yaml" --output "$AUDIT_DIR/baseline" --run-tests
+            echo $? > "$AUDIT_DIR/baseline-exit.txt"
+            python -m xp_qa_factory.observability compare "$AUDIT_DIR/baseline" "$AUDIT_DIR/candidate" --output "$AUDIT_DIR/comparison"
+            echo $? > "$AUDIT_DIR/comparison-exit.txt"
+          fi
+          exit 0
+      - name: Publish job summary
+        if: always()
+        run: |
+          echo '## Engineering assurance' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Inspect retained report.html, summary.yaml and native evidence. Missing or inconclusive mandatory evidence fails the check. This workflow does not establish an independent execution boundary.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: engineering-assurance
+          path: ${{ env.AUDIT_DIR }}
+          if-no-files-found: error
+      - name: Enforce validated candidate and compatible comparison
+        if: always()
+        run: |
+          test "$(cat "$AUDIT_DIR/candidate-exit.txt")" = 0
+          if [ -d baseline ]; then
+            test "$(cat "$AUDIT_DIR/comparison-exit.txt")" = 0
+            python -m xp_qa_factory.observability enforce "$AUDIT_DIR/candidate" --baseline "$AUDIT_DIR/baseline"
+          else
+            python -m xp_qa_factory.observability enforce "$AUDIT_DIR/candidate"
+          fi

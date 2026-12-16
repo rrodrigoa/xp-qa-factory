@@ -1,0 +1,26 @@
+schema: 1
+sources: [src]
+tests: [tests]
+providers: [inventory, coverage, architecture, ruff, radon, radon-mi, pyright, bandit, grimp, cosmic-ray]
+required: [inventory, coverage, architecture, ruff, radon, radon-mi, pyright, bandit, grimp, cosmic-ray]
+thresholds:
+  line: 95
+  branch: 95
+  block: 95
+  function_entry: 100
+  class_method_entry: 100
+  class_all_methods_entry: 100
+metric_gates:
+  - {provider: cosmic-ray, metric: mutation_score, op: ge, value: 90}
+  - {provider: radon, metric: maximum_complexity, op: le, value: 10}
+  - {provider: radon-mi, metric: minimum_mi, op: ge, value: 20}
+  - {provider: architecture, metric: max_classes_per_module, op: le, value: 4}
+  - {provider: architecture, metric: max_top_level_functions_per_module, op: le, value: 8}
+  - {provider: architecture, metric: max_function_source_span, op: le, value: 80}
+  - {provider: architecture, metric: max_internal_fan_out, op: le, value: 10}
+  - {provider: architecture, metric: max_modules_per_directory, op: le, value: 10}
+options:
+  packages: [xp_qa_factory]
+  architecture:
+    forbid_cycles: true
+timeout: 180
