@@ -11,7 +11,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      EVIDENCE: ${{ runner.temp }}/xpqa-self-verification
       PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -22,6 +21,8 @@ jobs:
           python-version: '3.13.18'
       - name: Install version-pinned evaluator and record inputs
         run: |
+          EVIDENCE="$RUNNER_TEMP/xpqa-self-verification"
+          echo "EVIDENCE=$EVIDENCE" >> "$GITHUB_ENV"
           mkdir -p "$EVIDENCE"
           git rev-parse HEAD > "$EVIDENCE/commit.txt"
           sha256sum assurance/design-policy.yaml > "$EVIDENCE/policy.sha256"
@@ -43,5 +44,5 @@ jobs:
         if: always()
         with:
           name: xpqa-main-self-verification
-          path: ${{ env.EVIDENCE }}
+          path: ${{ runner.temp }}/xpqa-self-verification
           if-no-files-found: error
