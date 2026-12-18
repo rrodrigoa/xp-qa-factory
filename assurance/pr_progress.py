@@ -6,7 +6,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from feedback import load_yaml
+from feedback import diagnostic_identity_text, load_yaml
 from github_feedback import GitHub, changed_lines, eligible, plain
 
 
@@ -20,7 +20,7 @@ def hash_fields(*values):
 
 def identity(finding):
     return hash_fields(finding["provider"], finding["native_rule"], finding["kind"],
-                       finding["location"]["path"], finding["symbol"], finding["explanation"])
+                       finding["location"]["path"], finding["symbol"], diagnostic_identity_text(finding))
 
 
 def provider_identity(feedback, provider):

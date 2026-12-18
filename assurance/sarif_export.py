@@ -5,6 +5,8 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 from typing import Any
 
+from feedback import diagnostic_identity_text
+
 
 def tracked_paths(root: Path, commit: str) -> set[str]:
     output = subprocess.check_output(
@@ -42,7 +44,7 @@ def export_sarif(
         if isinstance(column, int) and 1 <= column <= 2147483647:
             region["startColumn"] = column
         message = finding["explanation"]
-        identity = [rule, path, finding.get("symbol"), message]
+        identity = [rule, path, finding.get("symbol"), diagnostic_identity_text(finding)]
         fingerprint = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
         severity = str(finding.get("native_severity") or "").lower()
         level = severity if severity in {"error", "warning", "note"} else "note"

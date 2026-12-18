@@ -56,6 +56,18 @@ def guidance(provider, finding):
     return ('native_observation', 'Inspect the native evidence and provider limitation before modifying code. Do not infer a defect from an unknown record.', 'Reproduce the native observation and obtain an independently evaluated result.')
 
 
+def diagnostic_identity_text(finding):
+    native = finding.get('native') or {}
+    message = native.get('message') or native.get('issue_text')
+    if isinstance(message, str) and message:
+        return message
+    explanation = finding['explanation']
+    position = finding.get('original_location')
+    if isinstance(position, str) and position:
+        explanation = explanation.replace(position, '<source location>', 1)
+    return explanation
+
+
 def fingerprint(provider, finding, loc):
     native = finding.get('native') or {}
     identity = [provider, finding.get('native_rule'), loc, finding.get('symbol'), finding.get('group'), native.get('missing_branch'), native.get('offset'), native.get('mutant'), native.get('job_id'), finding.get('explanation')]
