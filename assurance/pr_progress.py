@@ -25,7 +25,7 @@ def identity(finding):
 
 def provider_identity(feedback, provider):
     data = feedback["providers"].get(provider, {})
-    if data.get("status") != "completed":
+    if data.get("status") not in {"completed", "findings"}:
         return None
     return hash_fields(feedback["policy_sha256"], data.get("version"))
 

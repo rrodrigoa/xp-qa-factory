@@ -34,7 +34,7 @@ class PullAPI:
 def test_progress_retains_one_summary_and_does_not_resolve_missing_provider():
     api = PullAPI()
     feedback = build(summary(), SHA, "isolated_static_diagnostic")
-    feedback["providers"] = {"coverage": {"status": "completed", "version": "fixture"}}
+    feedback["providers"] = {"coverage": {"status": "findings", "version": "fixture"}}
     url = "https://github.com/example/repo/actions/runs/1"
     publish(api, 1, feedback, SHA, url)
     publish(api, 1, feedback, SHA, url)
