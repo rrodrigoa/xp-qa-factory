@@ -1,0 +1,3 @@
+# Policy digests are calculated over exact bytes on every platform.
+/assurance/design-policy.yaml text eol=lf
+/assurance/original-policy.yaml text eol=lf

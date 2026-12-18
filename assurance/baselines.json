@@ -1,0 +1,6 @@
+{
+  "schema": "xp-qa-factory/baseline-registry/v1",
+  "repository": "rrodrigoa/xp-qa-factory",
+  "unchanged_main": {"commit": "588b85f3961d02c9371d68c34ed01859e26923ea", "original_bundle": "qa-before", "status": "original_bundle_not_supplied"},
+  "integrated": {"commit": "985361fcf354edb75d5a46e2ca60fa91104d62ca", "original_bundle": "qa-before-integrated", "status": "original_bundle_not_supplied; verify exact original integrated archive identity"}
+}

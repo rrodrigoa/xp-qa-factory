@@ -1,0 +1,130 @@
+name: XP QA independent diagnostic producer
+on:
+  repository_dispatch:
+    types: [xpqa-pr]
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Exact target commit (PR head for review comments)
+        required: true
+        type: string
+      pr_number:
+        description: PR number in target repo, or 0 for no review
+        default: '0'
+        type: string
+      capture_baselines:
+        description: Re-evaluate the two historical source commits with the original policy
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: xpqa-authority-${{ inputs.pr_number || github.event.client_payload.pr_number }}-${{ inputs.candidate_sha || github.event.client_payload.candidate_sha }}
+  cancel-in-progress: false
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    environment: xpqa-policy-approval
+    env:
+      TARGET: ${{ vars.XPQA_TARGET_REPO }}
+      SHA: ${{ inputs.candidate_sha || github.event.client_payload.candidate_sha }}
+      PR: ${{ inputs.pr_number || github.event.client_payload.pr_number || '0' }}
+      IMAGE: ${{ vars.XPQA_EVALUATOR_IMAGE }}
+      DESIGN_SHA: ${{ vars.XPQA_DESIGN_POLICY_SHA256 }}
+      ORIGINAL_SHA: ${{ vars.XPQA_ORIGINAL_POLICY_SHA256 }}
+      CAPTURE: ${{ github.event_name == 'workflow_dispatch' && inputs.capture_baselines }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13.18'
+      - name: Validate operator configuration
+        run: |
+          mkdir -p "$RUNNER_TEMP/xpqa"
+          printf 'candidate=%s\nimage=%s\npolicy=%s\nauthority=%s\n' "$SHA" "$IMAGE" "$DESIGN_SHA" "$GITHUB_SHA" > "$RUNNER_TEMP/xpqa/configuration.txt"
+          [[ "$TARGET" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$IMAGE" =~ @sha256:[0-9a-f]{64}$ ]]
+          [[ "$DESIGN_SHA" =~ ^[0-9a-f]{64}$ ]]
+          python -m pip install PyYAML==6.0.4
+          docker pull "$IMAGE"
+          git init "$RUNNER_TEMP/target"
+          git -C "$RUNNER_TEMP/target" remote add origin "https://github.com/$TARGET.git"
+          if [ "$PR" = 0 ]; then
+            git -C "$RUNNER_TEMP/target" fetch --no-tags origin "$SHA"
+          else
+            [[ "$PR" =~ ^[1-9][0-9]*$ ]]
+            git -C "$RUNNER_TEMP/target" fetch --no-tags origin "refs/pull/$PR/head"
+            test "$(git -C "$RUNNER_TEMP/target" rev-parse FETCH_HEAD)" = "$SHA"
+          fi
+      - name: Evaluate candidate
+        run: |
+          set +e
+          python assurance/run.py --repo "$RUNNER_TEMP/target" --commit "$SHA" --image "$IMAGE" --policy assurance/design-policy.yaml --policy-sha "$DESIGN_SHA" --output "$RUNNER_TEMP/xpqa/candidate"
+          echo $? > "$RUNNER_TEMP/xpqa/candidate-exit.txt"
+      - name: Capture fresh historical-source baselines (not original evidence)
+        if: github.event_name == 'workflow_dispatch' && inputs.capture_baselines
+        run: |
+          set +e
+          for pair in unchanged-main:588b85f3961d02c9371d68c34ed01859e26923ea integrated:985361fcf354edb75d5a46e2ca60fa91104d62ca; do
+            label="${pair%:*}"
+            commit="${pair#*:}"
+            git -C "$RUNNER_TEMP/target" fetch --no-tags origin "$commit" || exit 1
+            python assurance/run.py --repo "$RUNNER_TEMP/target" --commit "$commit" --image "$IMAGE" --policy assurance/original-policy.yaml --policy-sha "$ORIGINAL_SHA" --output "$RUNNER_TEMP/xpqa/reproduced-$label"
+            echo $? > "$RUNNER_TEMP/xpqa/reproduced-$label-exit.txt"
+          done
+          python assurance/compare_runs.py "$RUNNER_TEMP/xpqa/reproduced-unchanged-main" "$RUNNER_TEMP/xpqa/reproduced-integrated" "$RUNNER_TEMP/xpqa/historical-source-comparison" --image "$IMAGE"
+          echo $? > "$RUNNER_TEMP/xpqa/historical-comparison-exit.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: xpqa-authority-evidence
+          path: ${{ runner.temp }}/xpqa
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: xpqa-static-review-input
+          path: ${{ runner.temp }}/xpqa/candidate/static-feedback/agent-feedback.yaml
+          if-no-files-found: ignore
+      - name: Explicit diagnostic outcome (not certification)
+        if: always()
+        run: |
+          test "$(cat "$RUNNER_TEMP/xpqa/candidate-exit.txt")" = 0
+          if [ "$CAPTURE" = true ]; then test "$(cat "$RUNNER_TEMP/xpqa/historical-comparison-exit.txt")" = 0; fi
+  publish:
+    needs: evaluate
+    if: always() && (inputs.pr_number != '0' && github.event_name == 'workflow_dispatch' || github.event_name == 'repository_dispatch') && !cancelled()
+    runs-on: ubuntu-24.04
+    environment: xpqa-review-publisher
+    permissions:
+      contents: read
+      actions: read
+    env:
+      TARGET: ${{ vars.XPQA_TARGET_REPO }}
+      PR: ${{ inputs.pr_number || github.event.client_payload.pr_number }}
+      SHA: ${{ inputs.candidate_sha || github.event.client_payload.candidate_sha }}
+      ACTOR: ${{ vars.XPQA_REVIEW_BOT_LOGIN }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13.18'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: xpqa-static-review-input
+          path: review-input
+      - name: Prepare publisher
+        run: python -m pip install PyYAML==6.0.4
+      - name: Publish changed-line diagnostics as a review
+        env:
+          XPQA_REVIEW_TOKEN: ${{ secrets.XPQA_REVIEW_TOKEN }}
+        run: |
+          [[ "$PR" =~ ^[1-9][0-9]*$ ]]
+          python assurance/github_feedback.py review-input/agent-feedback.yaml --repo "$TARGET" --pr "$PR" --expected-commit "$SHA" --actor "$ACTOR" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --limit 25
