@@ -1,48 +1,22 @@
-name: XP QA main self-verification
+name: XP QA Factory verification
 on:
+  pull_request:
   push:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  self-verification:
-    if: github.ref == 'refs/heads/main'
+  verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    env:
-      PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: ./
         with:
-          python-version: '3.13.18'
-      - name: Install version-pinned evaluator and record inputs
-        run: |
-          EVIDENCE="$RUNNER_TEMP/xpqa-self-verification"
-          echo "EVIDENCE=$EVIDENCE" >> "$GITHUB_ENV"
-          mkdir -p "$EVIDENCE"
-          git rev-parse HEAD > "$EVIDENCE/commit.txt"
-          sha256sum assurance/design-policy.yaml > "$EVIDENCE/policy.sha256"
-          python -m pip install -r resources/verification-requirements.txt
-          python -m pip install --no-deps --no-build-isolation .
-          python -m pip check
-          python -m pip freeze > "$EVIDENCE/toolchain.txt"
-      - name: Test assurance scripts
-        run: python -m pytest -q assurance/tests --junitxml="$EVIDENCE/assurance-tests.xml"
-      - name: Evaluate this main revision using the proposed design policy
-        run: |
-          status=0
-          xp-qa "$GITHUB_WORKSPACE" --policy assurance/design-policy.yaml --output "$EVIDENCE/bundle" --run-tests > "$EVIDENCE/evaluator.log" 2>&1 || status=$?
-          printf '%s\n' "$status" > "$EVIDENCE/evaluator-exit.txt"
-          xp-qa verify-bundle "$EVIDENCE/bundle"
-          PYTHONPATH=assurance python -c 'import os; from pathlib import Path; from feedback import write_feedback; root = Path(os.environ["EVIDENCE"]); write_feedback(root / "bundle/summary.yaml", root / "feedback", os.environ["GITHUB_SHA"], "candidate_influenced_runtime_diagnostic")'
-          exit "$status"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: xpqa-main-self-verification
-          path: ${{ runner.temp }}/xpqa-self-verification
-          if-no-files-found: error
+          policy: assurance/design-policy.yaml
+          mode: observe
+          run-tests: 'true'

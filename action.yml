@@ -1,0 +1,89 @@
+name: XP QA Factory
+description: Evaluate a Python repository with an explicit policy and retain engineering evidence
+inputs:
+  project:
+    description: Project path relative to the checked-out repository
+    default: '.'
+  policy:
+    description: Required policy path relative to the checked-out repository
+    required: true
+  python-version:
+    description: CPython version for the pinned evaluator dependencies
+    default: '3.13.18'
+  mode:
+    description: observe or strict
+    default: observe
+  run-tests:
+    description: Permit candidate pytest execution
+    default: 'false'
+  retention-days:
+    description: Evidence retention within repository limits
+    default: '30'
+  sarif-budget:
+    description: Maximum SARIF results
+    default: '5000'
+  timeout:
+    description: Evaluation timeout in seconds
+    default: '1200'
+outputs:
+  commit:
+    description: Evaluated commit
+    value: ${{ steps.evaluate.outputs.commit }}
+  outcome:
+    description: Engineering outcome
+    value: ${{ steps.evaluate.outputs.outcome }}
+  enforcement:
+    description: Enforcement result
+    value: ${{ steps.evaluate.outputs.enforcement }}
+  sarif:
+    description: Local SARIF path when generated
+    value: ${{ steps.evaluate.outputs.sarif }}
+  feedback:
+    description: Local agent feedback YAML path when generated
+    value: ${{ steps.evaluate.outputs.feedback }}
+  artifact-id:
+    description: Uploaded evidence artifact ID
+    value: ${{ steps.upload.outputs.artifact-id }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Prepare evaluator
+      id: prepare
+      shell: bash
+      env:
+        RETENTION: ${{ inputs.retention-days }}
+      run: |
+        [[ "$RETENTION" =~ ^([1-9]|[1-8][0-9]|90)$ ]]
+        root="$(mktemp -d "$RUNNER_TEMP/xpqa.XXXXXXXX")"
+        printf 'root=%s\n' "$root" >> "$GITHUB_OUTPUT"
+        python -m venv "$root/venv"
+        "$root/venv/bin/pip" install -r "$GITHUB_ACTION_PATH/resources/verification-requirements.txt"
+        "$root/venv/bin/pip" install --no-deps --no-build-isolation "$GITHUB_ACTION_PATH"
+        "$root/venv/bin/pip" check
+    - name: Evaluate
+      id: evaluate
+      shell: bash
+      env:
+        ROOT: ${{ steps.prepare.outputs.root }}
+        PROJECT: ${{ inputs.project }}
+        POLICY: ${{ inputs.policy }}
+        MODE: ${{ inputs.mode }}
+        RUN_TESTS: ${{ inputs.run-tests }}
+        BUDGET: ${{ inputs.sarif-budget }}
+        TIMEOUT: ${{ inputs.timeout }}
+      run: |
+        export PATH="$ROOT/venv/bin:$PATH"
+        python "$GITHUB_ACTION_PATH/assurance/action_evaluate.py" --workspace "$GITHUB_WORKSPACE" \
+          --project "$PROJECT" --policy "$POLICY" --mode "$MODE" --run-tests "$RUN_TESTS" \
+          --sarif-budget "$BUDGET" --timeout "$TIMEOUT" --output "$ROOT/evidence"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      id: upload
+      if: always() && steps.prepare.outputs.root != ''
+      with:
+        name: xpqa-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+        path: ${{ steps.prepare.outputs.root }}/evidence
+        retention-days: ${{ inputs.retention-days }}
+        if-no-files-found: warn

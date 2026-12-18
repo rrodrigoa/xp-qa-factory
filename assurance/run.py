@@ -10,6 +10,7 @@ from pathlib import Path
 
 import yaml
 from feedback import write_feedback, render, repair_plan
+from sarif_export import export_sarif, tracked_paths
 
 
 SHA = re.compile(r'[0-9a-f]{40}')
@@ -149,6 +150,7 @@ def run(args):
             source, meta['archive_sha256'] = snapshot(args.repo,args.commit,work/'snapshot')
             shutil.copyfile(work/'snapshot/source.tar',out/'source.tar')
             shutil.copyfile(policy,out/'approved-policy.yaml')
+            paths = tracked_paths(repo, args.commit)
             for mode in ('static','runtime'):
                 pol = work/(mode+'.yaml')
                 pol.write_text(yaml.safe_dump(static) if mode=='static' else policy.read_text())
@@ -169,6 +171,10 @@ def run(args):
                             raise ValueError('Summary too large')
                         data = write_feedback(bundle/'summary.yaml',out/(mode+'-feedback'),args.commit,status)
                         item['reported_outcome'] = data['outcome']
+                        sarif = export_sarif(data, paths, 5000)
+                        (out / (mode + '-feedback') / 'results.sarif').write_text(
+                            json.dumps(sarif, indent=2), encoding='utf-8'
+                        )
                     else:
                         item['error'] = 'Missing summary; no decision established'
                 except (OSError,ValueError,KeyError,TypeError,AttributeError,RecursionError,subprocess.SubprocessError,yaml.YAMLError) as exc:

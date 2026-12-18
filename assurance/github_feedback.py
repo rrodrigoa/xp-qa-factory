@@ -60,7 +60,11 @@ def annotations(feedback, limit):
         seen.add(key)
         if len(seen)>limit:
             break
-        print(f"::warning file={escape(loc['path'],True)},line={loc['line']},title={escape(f['provider'],True)}::{escape((f['explanation']+' Next: '+f['action']+' Verify: '+f['validation'])[:1800])}")
+        native = str(f.get('native_severity') or '').lower()
+        level = native if native in {'warning', 'error'} else 'notice'
+        column = loc.get('column')
+        col = f',col={column}' if type(column) is int and column > 0 else ''
+        print(f"::{level} file={escape(loc['path'],True)},line={loc['line']}{col},title={escape(f['provider'],True)}::{escape((f['explanation']+' Next: '+f['action']+' Verify: '+f['validation'])[:1800])}")
 
 
 class GitHub:
@@ -70,9 +74,9 @@ class GitHub:
         self.base = 'https://api.github.com/repos/'+repo
         self.token = token
 
-    def request(self, path, payload=None):
+    def request(self, path, payload=None, method=None):
         data = json.dumps(payload).encode() if payload is not None else None
-        req = urllib.request.Request(self.base+path,data=data,headers={'Authorization':'Bearer '+self.token,'Accept':'application/vnd.github+json','Content-Type':'application/json','X-GitHub-Api-Version':'2022-11-28'})
+        req = urllib.request.Request(self.base+path,data=data,method=method,headers={'Authorization':'Bearer '+self.token,'Accept':'application/vnd.github+json','Content-Type':'application/json','X-GitHub-Api-Version':'2022-11-28'})
         with urllib.request.urlopen(req,timeout=30) as response:
             return json.load(response)
 
@@ -108,16 +112,16 @@ def review(api, pr, feedback, limit, run_url, actor):
         marker = '<!-- xpqa:'+hashlib.sha256((sha+str(key)).encode()).hexdigest()+' -->'
         if marker in existing:
             continue
-        body = '\n\n'.join([marker,'**XP QA diagnostic — not certification**',plain(f['explanation']),'**Next:** '+plain(f['action']),'**Verify:** '+plain(f['validation']),'Evidence: '+plain(f['evidence'])])
+        body = '\n\n'.join([marker,'**XP QA diagnostic — not certification**','**Analyzer / rule:** '+plain(f['provider'])+' / '+plain(f['native_rule'] or f['kind']),plain(f['explanation']),'**Related policy gates:** '+plain(', '.join(f.get('related_gates', [])) or 'none associated'),'**Next:** '+plain(f['action']),'**Verify:** '+plain(f['validation']),'Evidence: '+plain(f['evidence'])])
         comments.append({'path':loc['path'],'line':loc['line'],'side':'RIGHT','body':body})
         if len(comments)>=limit:
             break
-    if api.request(prefix)['head']['sha'] != sha:
-        raise ValueError('PR head changed before review')
     marker = '<!-- xpqa-review:'+hashlib.sha256((sha+str(feedback.get('policy_sha256'))).encode()).hexdigest()+' -->'
     if any((r.get('user') or {}).get('login') == actor and marker in (r.get('body') or '') for r in api.pages(prefix+'/reviews')):
         return 0
     body = f'{marker}\n\nXP QA diagnostic feedback (not certification). {len(feedback["blockers"])} policy blockers; {len(feedback["findings"])} native findings; {len(comments)} changed-line comments. Unanchored and unchanged-line findings remain in the full evidence: {run_url}'
+    if api.request(prefix)['head']['sha'] != sha:
+        raise ValueError('PR head changed before review')
     api.request(prefix+'/reviews',{'commit_id':sha,'event':'COMMENT','body':body,'comments':comments})
     return len(comments)
 

@@ -1,0 +1,48 @@
+name: Reusable XP QA verification
+on:
+  workflow_call:
+    inputs:
+      action-ref:
+        description: Exact SHA of the XP QA Factory action
+        required: true
+        type: string
+      policy:
+        required: true
+        type: string
+      project:
+        default: '.'
+        type: string
+      mode:
+        default: observe
+        type: string
+      run-tests:
+        default: false
+        type: boolean
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Validate evaluator identity
+        shell: bash
+        env:
+          ACTION_REF: ${{ inputs.action-ref }}
+        run: '[[ "$ACTION_REF" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: rrodrigoa/xp-qa-factory
+          ref: ${{ inputs.action-ref }}
+          path: .xpqa-evaluator
+          persist-credentials: false
+      - uses: ./.xpqa-evaluator
+        with:
+          project: ${{ inputs.project }}
+          policy: ${{ inputs.policy }}
+          mode: ${{ inputs.mode }}
+          run-tests: ${{ inputs.run-tests }}
