@@ -1,6 +1,7 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -92,9 +93,13 @@ def static_policy(full):
 
 def execute(image, source, policy, evidence, runtime, seconds, project="."):
     evidence.mkdir()
-    evidence.chmod(0o777)
+    uid = os.getuid() if hasattr(os, "getuid") else 0
+    user = f"{uid}:{os.getgid()}" if uid else "65532:65532"
+    if not uid:
+        evidence.chmod(0o777)
     name = 'xpqa-'+hashlib.sha256(str(evidence).encode()).hexdigest()[:20]
     args = ['docker','run','--rm','--name',name,'--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--user=65532:65532','--log-driver=none','--memory=4g','--cpus=2','--pids-limit=256','--tmpfs=/tmp:rw,nosuid,nodev,size=1g','--workdir=/tmp','--env=HOME=/tmp','--env=PYTHONDONTWRITEBYTECODE=1','--env=PYTEST_DISABLE_PLUGIN_AUTOLOAD=1','--mount',f'type=bind,src={source},dst=/candidate,readonly','--mount',f'type=bind,src={policy},dst=/policy.yaml,readonly','--mount',f'type=bind,src={evidence},dst=/evidence','--entrypoint=xp-qa',image,'/candidate','--policy','/policy.yaml','--output','/evidence/bundle']
+    args[args.index('--user=65532:65532')] = f'--user={user}'
     if runtime:
         args.append('--run-tests')
     args[args.index('/candidate')] = (Path('/candidate') / project).as_posix()
