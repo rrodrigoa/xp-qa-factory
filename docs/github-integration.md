@@ -13,6 +13,8 @@ The [quickstart](quickstart.md) provides the reusable pull request workflow. Use
 | `publish: check` | Reads the static artifact in a separate job and creates a check run. |
 | `publish: review` | Adds one PR summary and comments on changed lines, with check-run annotations. |
 | `pr-number` | Selects the PR for a publisher. The reusable workflow defaults to the event PR. |
+
+GitHub also requires `contents: write` for the review-thread resolution mutations. Grant it to the trusted publisher job and keep `contents: read` on evaluation and fork jobs.
 | `run-tests: 'true'` | Permits runtime execution. Use the image for isolation. The runtime artifact is excluded from privileged publication. |
 | `feedback-limit` | Limits Markdown findings to 1–100, with 20 by default. |
 | `retention-days`, `timeout`, `sarif-budget` | Bound artifact retention, execution time and the SARIF result count. |

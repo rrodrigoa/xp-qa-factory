@@ -28,7 +28,7 @@ jobs:
   qa:
     if: github.event.pull_request.head.repo.full_name == github.repository
     permissions:
-      contents: read
+      contents: write
       checks: write
       pull-requests: write
     uses: rrodrigoa/xp-qa-factory/.github/workflows/xpqa-pr.yml@FACTORY_SHA

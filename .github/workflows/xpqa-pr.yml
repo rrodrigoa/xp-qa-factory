@@ -43,7 +43,7 @@ jobs:
       group: xpqa-publish-${{ github.repository }}-${{ inputs.pr-number || github.event.pull_request.number || github.ref }}
       cancel-in-progress: false
     permissions:
-      contents: read
+      contents: write
       checks: write
       pull-requests: write
     runs-on: ubuntu-24.04

@@ -91,7 +91,9 @@ class GitHub:
         result = self._request("https://api.github.com/graphql",
                                {"query": query, "variables": variables}, "POST")
         if result.get("errors"):
-            raise ValueError("GitHub rejected the review thread operation")
+            error = result["errors"][0]
+            message = " ".join(str(error.get("message", "")).split())[:300]
+            raise ValueError(f"GitHub rejected the review thread operation: {message}")
         return result["data"]
 
     def threads(self, pr):
