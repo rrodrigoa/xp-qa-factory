@@ -18,16 +18,27 @@ on:
       run-tests:
         default: false
         type: boolean
+      image:
+        description: Immutable evaluator image
+        default: ''
+        type: string
+    outputs:
+      publication-artifact:
+        description: Static review payload artifact name
+        value: ${{ jobs.verify.outputs.publication-artifact }}
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    outputs:
+      publication-artifact: ${{ steps.evaluate.outputs.publication-artifact }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Validate evaluator identity
         shell: bash
@@ -41,8 +52,11 @@ jobs:
           path: .xpqa-evaluator
           persist-credentials: false
       - uses: ./.xpqa-evaluator
+        id: evaluate
         with:
           project: ${{ inputs.project }}
           policy: ${{ inputs.policy }}
           mode: ${{ inputs.mode }}
           run-tests: ${{ inputs.run-tests }}
+          image: ${{ inputs.image }}
+          base: ${{ inputs.image != '' && github.event.pull_request.base.sha || '' }}

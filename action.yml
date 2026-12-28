@@ -6,12 +6,12 @@ inputs:
     default: '.'
   policy:
     description: Required policy path relative to the checked-out repository
-    required: true
+    default: ''
   python-version:
     description: CPython version for the pinned evaluator dependencies
     default: '3.13.18'
   mode:
-    description: observe or strict
+    description: observe, strict, or regression
     default: observe
   run-tests:
     description: Permit candidate pytest execution
@@ -25,6 +25,36 @@ inputs:
   timeout:
     description: Evaluation timeout in seconds
     default: '1200'
+  image:
+    description: Digest-pinned evaluator image or a locally built image ID
+    default: ''
+  base:
+    description: Exact base commit for the protected policy and regression comparison
+    default: ''
+  feedback-limit:
+    description: Maximum number of findings in the Markdown prompt
+    default: '20'
+  static-policy:
+    description: Derive the existing assurance static policy from an approved Python policy
+    default: 'false'
+  publish:
+    description: none, check or review
+    default: none
+  pr-number:
+    description: PR number for the publisher
+    default: ''
+  feedback-artifact:
+    description: Static publication artifact name from a separate evaluation job
+    default: ''
+  expected-commit:
+    description: Exact expected head commit in a publication job
+    default: ''
+  token:
+    description: Optional GitHub App installation token for the publisher
+    default: ''
+  actor:
+    description: Bot login associated with the publication token
+    default: 'github-actions[bot]'
 outputs:
   commit:
     description: Evaluated commit
@@ -41,6 +71,12 @@ outputs:
   feedback:
     description: Local agent feedback YAML path when generated
     value: ${{ steps.evaluate.outputs.feedback }}
+  prompt:
+    description: Local agent feedback Markdown path when generated
+    value: ${{ steps.evaluate.outputs.prompt }}
+  publication-artifact:
+    description: Artifact containing static publication data
+    value: ${{ steps.upload-publication.outputs.artifact-id != '' && steps.prepare.outputs.publication-artifact || '' }}
   artifact-id:
     description: Uploaded evidence artifact ID
     value: ${{ steps.upload.outputs.artifact-id }}
@@ -50,21 +86,43 @@ runs:
     - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
       with:
         python-version: ${{ inputs.python-version }}
+    - name: Validate action mode
+      shell: bash
+      env:
+        PUBLISH: ${{ inputs.publish }}
+        ARTIFACT: ${{ inputs.feedback-artifact }}
+        EXPECTED: ${{ inputs.expected-commit }}
+      run: |
+        case "$PUBLISH" in
+          none) [[ -z "$ARTIFACT" ]] ;;
+          check|review)
+            [[ "$ARTIFACT" =~ ^xpqa-publication-[a-zA-Z0-9_-]+$ && "$EXPECTED" =~ ^[0-9a-f]{40}$ ]]
+            [[ "$ARTIFACT" != "xpqa-publication-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB" ]] ;;
+          *) exit 1 ;;
+        esac
     - name: Prepare evaluator
       id: prepare
+      if: inputs.publish == 'none'
       shell: bash
       env:
         RETENTION: ${{ inputs.retention-days }}
+        IMAGE: ${{ inputs.image }}
       run: |
         [[ "$RETENTION" =~ ^([1-9]|[1-8][0-9]|90)$ ]]
         root="$(mktemp -d "$RUNNER_TEMP/xpqa.XXXXXXXX")"
         printf 'root=%s\n' "$root" >> "$GITHUB_OUTPUT"
+        printf 'publication-artifact=xpqa-publication-%s-%s-%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_JOB" >> "$GITHUB_OUTPUT"
         python -m venv "$root/venv"
-        "$root/venv/bin/pip" install -r "$GITHUB_ACTION_PATH/resources/verification-requirements.txt"
-        "$root/venv/bin/pip" install --no-deps --no-build-isolation "$GITHUB_ACTION_PATH"
+        if [[ -n "$IMAGE" ]]; then
+          "$root/venv/bin/pip" install PyYAML==6.0.4 networkx==3.7
+        else
+          "$root/venv/bin/pip" install -r "$GITHUB_ACTION_PATH/resources/verification-requirements.txt"
+          "$root/venv/bin/pip" install --no-deps --no-build-isolation "$GITHUB_ACTION_PATH"
+        fi
         "$root/venv/bin/pip" check
     - name: Evaluate
       id: evaluate
+      if: inputs.publish == 'none'
       shell: bash
       env:
         ROOT: ${{ steps.prepare.outputs.root }}
@@ -74,11 +132,17 @@ runs:
         RUN_TESTS: ${{ inputs.run-tests }}
         BUDGET: ${{ inputs.sarif-budget }}
         TIMEOUT: ${{ inputs.timeout }}
+        IMAGE: ${{ inputs.image }}
+        BASE: ${{ inputs.base }}
+        FEEDBACK_LIMIT: ${{ inputs.feedback-limit }}
+        STATIC_POLICY: ${{ inputs.static-policy }}
       run: |
         export PATH="$ROOT/venv/bin:$PATH"
+        if [[ -n "$IMAGE" ]]; then export PYTHONPATH="$GITHUB_ACTION_PATH/src"; fi
         python "$GITHUB_ACTION_PATH/assurance/action_evaluate.py" --workspace "$GITHUB_WORKSPACE" \
           --project "$PROJECT" --policy "$POLICY" --mode "$MODE" --run-tests "$RUN_TESTS" \
-          --sarif-budget "$BUDGET" --timeout "$TIMEOUT" --output "$ROOT/evidence"
+          --sarif-budget "$BUDGET" --timeout "$TIMEOUT" --output "$ROOT/evidence" \
+          --image "$IMAGE" --base "$BASE" --feedback-limit "$FEEDBACK_LIMIT" --static-policy "$STATIC_POLICY"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       id: upload
       if: always() && steps.prepare.outputs.root != ''
@@ -87,3 +151,41 @@ runs:
         path: ${{ steps.prepare.outputs.root }}/evidence
         retention-days: ${{ inputs.retention-days }}
         if-no-files-found: warn
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      id: upload-publication
+      if: always() && steps.prepare.outputs.root != '' && inputs.image != '' && inputs.run-tests == 'false' && steps.evaluate.outputs.feedback != ''
+      with:
+        name: ${{ steps.prepare.outputs.publication-artifact }}
+        path: ${{ steps.prepare.outputs.root }}/evidence/publication.yaml
+        retention-days: ${{ inputs.retention-days }}
+        if-no-files-found: error
+    - name: Prepare publication job
+      id: publisher
+      if: inputs.publish != 'none'
+      shell: bash
+      run: |
+        root="$(mktemp -d "$RUNNER_TEMP/xpqa-publish.XXXXXXXX")"
+        printf 'root=%s\n' "$root" >> "$GITHUB_OUTPUT"
+        python -m venv "$root/venv"
+        "$root/venv/bin/pip" install PyYAML==6.0.4
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: inputs.publish != 'none'
+      with:
+        name: ${{ inputs.feedback-artifact }}
+        path: ${{ steps.publisher.outputs.root }}/input
+    - name: Publish static diagnostics
+      if: inputs.publish != 'none'
+      shell: bash
+      env:
+        ROOT: ${{ steps.publisher.outputs.root }}
+        PUBLISH: ${{ inputs.publish }}
+        PR: ${{ inputs.pr-number }}
+        EXPECTED: ${{ inputs.expected-commit }}
+        GITHUB_TOKEN: ${{ inputs.token || github.token }}
+        ACTOR: ${{ inputs.actor }}
+      run: |
+        args=()
+        if [[ -n "$PR" ]]; then args+=(--pr "$PR"); fi
+        "$ROOT/venv/bin/python" "$GITHUB_ACTION_PATH/assurance/pr_progress.py" \
+          "$ROOT/input/publication.yaml" --repo "$GITHUB_REPOSITORY" \
+          --commit "$EXPECTED" --run-id "$GITHUB_RUN_ID" --publish "$PUBLISH" --actor "$ACTOR" --check "${args[@]}"

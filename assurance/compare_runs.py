@@ -1,9 +1,72 @@
 import argparse
 import json
 import subprocess
+from collections import Counter
 from pathlib import Path
 
-from run import IMAGE, manifest, safe_copy
+import yaml
+
+from run import IMAGE, manifest
+
+
+def regression(before, after, baseline, candidate, policy, output):
+    from xp_qa_factory.analytics import compare as compare_reports
+
+    comparison = compare_reports(baseline, candidate)
+    providers = {item["provider"]: item for item in comparison["providers"]}
+    problems = []
+    if not all(comparison[key] for key in ("policy_equal", "environment_equal", "factory_equal", "scope_equal")):
+        problems.append("Evaluator, policy or scope differs")
+    if any(data["outcome"] == "inconclusive" for data in (before, after)):
+        problems.append("Inconclusive evaluation")
+    if any(gate["status"] == "unknown" or gate["gate"] == "scope_integrity"
+           for data in (before, after) for gate in data["blockers"]):
+        problems.append("Required evidence or scope integrity could not be established")
+    if any(not item["comparable"] for item in providers.values()):
+        problems.append("Incomplete or incompatible provider evidence")
+
+    def findings(data):
+        return Counter(f["id"] for f in data["findings"] if f["kind"] not in {
+            "complexity_observation", "maintainability_observation",
+        })
+
+    introduced = findings(after) - findings(before)
+    directions = {
+        ("coverage", key): ("ge", target)
+        for key, target in policy.get("thresholds", {}).items()
+    }
+    directions.update({
+        (rule["provider"], rule["metric"]): (rule["op"], rule["value"])
+        for rule in policy.get("metric_gates", [])
+    })
+    degraded = []
+    for (provider, metric), (op, target) in directions.items():
+        row = next((m for m in providers[provider]["metrics"] if m["metric"] == metric), None)
+        if row is None or row["delta"] is None:
+            problems.append(f"Unavailable governed metric {provider}.{metric}")
+            continue
+        old, new = row["before"], row["after"]
+        worsened = {"ge": new < old, "le": new > old,
+                    "eq": abs(new - target) > abs(old - target)}[op]
+        if worsened:
+            degraded.append({"metric": f"{provider}.{metric}", "before": old, "after": new})
+    old_failed, new_failed = (
+        {gate["gate"] for gate in data["blockers"] if gate["status"] == "fail"}
+        for data in (before, after)
+    )
+    failed_gates = sorted(new_failed - old_failed)
+    result = {
+        "status": ("inconclusive" if problems else
+                   "regression" if introduced or degraded or failed_gates else "clear"),
+        "certification": "not_established",
+        "new_findings": dict(introduced),
+        "degraded_metrics": degraded,
+        "new_failed_gates": failed_gates,
+        "problems": problems,
+        "comparison": comparison,
+    }
+    output.write_text(yaml.safe_dump(result, sort_keys=False), encoding="utf-8")
+    return result
 
 
 def compare(before, after, output, image):

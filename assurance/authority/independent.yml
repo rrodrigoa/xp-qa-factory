@@ -127,4 +127,4 @@ jobs:
           XPQA_REVIEW_TOKEN: ${{ secrets.XPQA_REVIEW_TOKEN }}
         run: |
           [[ "$PR" =~ ^[1-9][0-9]*$ ]]
-          python assurance/github_feedback.py review-input/agent-feedback.yaml --repo "$TARGET" --pr "$PR" --expected-commit "$SHA" --actor "$ACTOR" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --limit 25
+          python assurance/pr_progress.py review-input/agent-feedback.yaml --repo "$TARGET" --pr "$PR" --commit "$SHA" --actor "$ACTOR" --run-id "$GITHUB_RUN_ID" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

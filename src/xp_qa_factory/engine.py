@@ -60,9 +60,10 @@ class Factory:
         policy_hash = digest(policy_path)
         policy = Policy.load(policy_path)
         sources, tests = resolve_paths(root, policy.sources), resolve_paths(root, policy.tests)
-        files, test_files = discover(sources), discover(tests)
+        files = discover(sources, policy.file_extensions)
+        test_files = discover(tests, policy.file_extensions)
         if not files or set(files) & set(test_files):
-            raise ValueError("Production scope must contain Python files and not overlap tests")
+            raise ValueError("Production scope must contain configured source files and not overlap tests")
         before = manifest(root, tuple(sorted(set(files) | set(test_files))))
         output.mkdir(parents=True, exist_ok=True)
         write_json(output / "source-manifest.json", before)
@@ -107,7 +108,10 @@ class Factory:
                 )
             results.append(result)
         try:
-            after = manifest(root, tuple(sorted(set(discover(sources)) | set(discover(tests)))))
+            after = manifest(root, tuple(sorted(
+                set(discover(sources, policy.file_extensions))
+                | set(discover(tests, policy.file_extensions))
+            )))
             unchanged = (
                 before == after
                 and policy_hash == digest(policy_path) == digest(output / "policy.yaml")

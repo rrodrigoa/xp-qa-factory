@@ -34,12 +34,12 @@ def resolve_paths(root: Path, values: tuple[str, ...]) -> tuple[Path, ...]:
     return tuple(paths)
 
 
-def discover(paths: tuple[Path, ...]) -> tuple[Path, ...]:
-    files = set()
+def discover(paths: tuple[Path, ...], extensions: tuple[str, ...] = (".py",)) -> tuple[Path, ...]:
+    files: set[Path] = set()
     for path in paths:
         if path.is_file():
-            if path.suffix != ".py":
-                raise ValueError(f"Not a Python source: {path}")
+            if path.suffix not in extensions:
+                raise ValueError(f"File is outside the configured source types: {path}")
             files.add(path)
             continue
         for directory, dirs, names in os.walk(path, followlinks=False):
@@ -48,7 +48,7 @@ def discover(paths: tuple[Path, ...]) -> tuple[Path, ...]:
                 if (base / name).is_symlink() or (base / name).is_junction():
                     raise ValueError(f"Symlink inside scope: {base / name}")
             dirs[:] = sorted(d for d in dirs if d != "__pycache__")
-            files.update(base / name for name in names if name.endswith(".py"))
+            files.update(base / name for name in names if (base / name).suffix in extensions)
     return tuple(sorted(files))
 
 

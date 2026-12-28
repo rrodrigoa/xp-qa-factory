@@ -1,7 +1,6 @@
 from pathlib import Path
 import yaml
 
-from .catalog import definition
 from .presentation import e, STYLE, md_text
 from .summary import summarize, value_text
 

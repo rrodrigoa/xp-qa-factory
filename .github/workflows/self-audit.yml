@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 45
     env:
       AUDIT_DIR: ${{ github.workspace }}/xpqa-audit
-      VERIFIER_REF: ${{ vars.XPQA_VERIFIER_REF }}
+      VERIFIER_REF: ${{ vars.XPQA_VERIFIER_REF || github.event.pull_request.base.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

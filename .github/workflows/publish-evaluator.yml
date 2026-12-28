@@ -1,0 +1,53 @@
+name: Publish XP QA evaluator
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13.18'
+      - name: Build and verify the tagged evaluator
+        env:
+          PYTHONPATH: src
+        run: |
+          tag="$(python -c 'import tomllib; print("v" + tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          [[ "$tag" == "$GITHUB_REF_NAME" && "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.a-z0-9]+)?$ ]]
+          python -m pip install PyYAML==6.0.4 networkx==3.7 pytest==9.2.0
+          docker build -f assurance/Dockerfile --iidfile "$RUNNER_TEMP/xpqa-iid" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+          image="$(cat "$RUNNER_TEMP/xpqa-iid")"
+          docker run --rm --network none --read-only --tmpfs /tmp --entrypoint pyright "$image" --version
+          XPQA_FIXTURE_IMAGE="$image" python -m pytest assurance/tests/test_fixture_prs.py -q
+      - name: Publish tested image and release digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repository="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tagged="$repository:$GITHUB_REF_NAME"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists"
+            exit 1
+          fi
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag "$(cat "$RUNNER_TEMP/xpqa-iid")" "$tagged"
+          docker push "$tagged"
+          pinned="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$tagged" | grep -F "$repository@sha256:")"
+          [[ "$pinned" =~ @sha256:[0-9a-f]{64}$ ]]
+          printf 'Evaluator: `%s`\n\nSource revision: `%s`\n\nCertification: not_established.\n' "$pinned" "$GITHUB_SHA" > "$RUNNER_TEMP/release.md"
+          flags=()
+          if [[ "${GITHUB_REF_NAME#v}" =~ [a-z] ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release.md" "${flags[@]}"
+          cat "$RUNNER_TEMP/release.md" >> "$GITHUB_STEP_SUMMARY"

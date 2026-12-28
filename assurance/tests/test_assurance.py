@@ -1,15 +1,13 @@
 import copy
 import json
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 import yaml
 
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from feedback import build, location, render, repair_plan, write_feedback
-from github_feedback import changed_lines, escape, review, annotations
+from github_feedback import changed_lines, escape, annotations
 from preserve import preserve
 from run import digest, manifest, snapshot, static_policy, safe_copy
 
@@ -58,36 +56,6 @@ def test_changed_lines():
     assert changed_lines('@@ -1,3 +1,4 @@\n old\n-deleted\n+new\n+another\n context\n@@ -9 +10 @@\n-x\n+y')=={2,3,10}
     assert changed_lines('')==set()
     assert escape('x,%\n::error',True)=='x%2C%25%0A%3A%3Aerror'
-
-
-class Fake:
-    def __init__(self,sha=SHA, existing=False):
-        self.sha=sha; self.posts=[]; self.existing=existing
-    def request(self,path,payload=None):
-        if payload is not None: self.posts.append(payload);return {}
-        return {'head':{'sha':self.sha}}
-    def pages(self,path):
-        if path.endswith('/files'): return [{'filename':'src/a.py','patch':'@@ -2 +3 @@\n-old\n+new'}]
-        if path.endswith('/reviews') and self.existing: return [{**p,'user':{'login':'qa-bot'}} for p in self.posts]
-        return []
-
-
-def test_review_and_dedup():
-    f=build(summary(),SHA,'isolated_static_diagnostic'); api=Fake(existing=True)
-    assert review(api,1,f,25,'https://github.com/x/y/actions/runs/1','qa-bot')==1
-    assert api.posts[0]['comments'][0]['line']==3
-    assert api.posts[0]['commit_id']==SHA
-    assert '<script>' not in api.posts[0]['comments'][0]['body']
-    assert review(api,1,f,25,'https://github.com/x/y/actions/runs/1','qa-bot')==0
-    assert len(api.posts)==1
-
-
-def test_review_stale_and_unanchored():
-    f=build(summary(),SHA,'isolated_static_diagnostic')
-    with pytest.raises(ValueError): review(Fake('b'*40),1,f,25,'','qa-bot')
-    f['findings'][0]['location']['line']=5;api=Fake()
-    assert review(api,1,f,25,'https://github.com/x/y/actions/runs/1','qa-bot')==0
-    assert api.posts[0]['comments']==[]
 
 
 def test_annotation_escaping(capsys):

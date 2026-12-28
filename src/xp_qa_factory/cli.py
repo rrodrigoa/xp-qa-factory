@@ -6,10 +6,14 @@ from pathlib import Path
 from .analytics import FeatureLedger, compare, load_report
 from .engine import Factory
 from .integrity import sign_bundle, verify_bundle
+from .handoff.onboarding import command_argv, explain, propose
+from .handoff.repair import repair
 
 
 def main(argv: list[str] | None = None) -> int:
     actual = sys.argv[1:] if argv is None else argv
+    if actual and actual[0] in ("init", "explain", "repair"):
+        return operator_command(actual)
     if actual and actual[0] in (
         "verify-bundle",
         "sign-bundle",
@@ -39,6 +43,51 @@ def main(argv: list[str] | None = None) -> int:
     status = report["decision"]["status"]
     print(f"{status}: {args.output / 'report.yaml'}")
     return {"accepted_by_policy": 0, "rejected": 1, "inconclusive": 2}[status]
+
+
+def operator_command(argv: list[str]) -> int:
+    command = argv[0]
+    parser = argparse.ArgumentParser(prog=f"xp-qa {command}")
+    if command == "init":
+        parser.add_argument("project", nargs="?", type=Path, default=Path("."))
+        parser.add_argument("--output", type=Path, default=Path("xpqa-policy.proposed.yaml"))
+        parser.add_argument("--type", choices=("python", "javascript", "typescript"), default="python")
+        parser.add_argument("--source", action="append", default=[])
+    elif command == "explain":
+        parser.add_argument("id")
+        parser.add_argument("--feedback", type=Path, required=True)
+    else:
+        parser.add_argument("project", type=Path)
+        parser.add_argument("--feedback", type=Path, required=True)
+        parser.add_argument("--state", type=Path, required=True)
+        parser.add_argument("--agent", type=command_argv, required=True)
+        parser.add_argument("--rerun", type=command_argv, required=True)
+        parser.add_argument("--max-iterations", type=int, default=3)
+        parser.add_argument("--until-clear", action="store_true",
+                            help="Consume fresh feedback after each rejected rerun")
+        parser.add_argument("--work-item")
+        parser.add_argument("--actor", default="github-actions[bot]")
+    args = parser.parse_args(argv[1:])
+    try:
+        if command == "init":
+            propose(args.project, args.output, args.type, args.source)
+            print(f"Proposed policy: {args.output}")
+        elif command == "explain":
+            print(json.dumps(explain(args.feedback, args.id), indent=2))
+        else:
+            for _ in range(max(1, args.max_iterations)):
+                receipt, status = repair(
+                    args.project, args.feedback, args.state, args.agent, args.rerun,
+                    args.max_iterations, args.work_item, args.actor,
+                )
+                print(json.dumps(receipt, indent=2))
+                if status != 1 or not args.until_clear:
+                    return status
+            return 1
+        return 0
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        print(f"xp-qa: {exc}", file=sys.stderr)
+        return 2
 
 
 def auxiliary(argv: list[str]) -> int:

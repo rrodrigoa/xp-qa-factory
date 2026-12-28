@@ -1,11 +1,9 @@
-import hashlib
-import json
 import subprocess
+from collections import Counter
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 from typing import Any
 
-from feedback import diagnostic_identity_text
 
 
 def tracked_paths(root: Path, commit: str) -> set[str]:
@@ -44,8 +42,6 @@ def export_sarif(
         if isinstance(column, int) and 1 <= column <= 2147483647:
             region["startColumn"] = column
         message = finding["explanation"]
-        identity = [rule, path, finding.get("symbol"), diagnostic_identity_text(finding)]
-        fingerprint = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
         severity = str(finding.get("native_severity") or "").lower()
         level = severity if severity in {"error", "warning", "note"} else "note"
         results.append({
@@ -55,9 +51,10 @@ def export_sarif(
             "locations": [{"physicalLocation": {
                 "artifactLocation": {"uri": quote(path)}, "region": region,
             }}],
-            "partialFingerprints": {"xpqaDiagnostic/v1": fingerprint},
+            "partialFingerprints": {"xpqaDiagnostic/v1": finding["id"]},
             "properties": {
-                "occurrence": finding["id"], "provider": provider,
+                "findingId": finding["id"],
+                "occurrence": finding.get("legacy_occurrence", finding["id"]), "provider": provider,
                 "nativeSeverity": finding.get("native_severity"),
                 "evidence": finding.get("evidence"), "relatedGates": finding["related_gates"],
                 "remediation": finding["action"], "verification": finding["validation"],
@@ -65,14 +62,11 @@ def export_sarif(
         })
         if len(results) == budget:
             break
-    counts: dict[str, int] = {}
+    counts = Counter(result["properties"]["findingId"] for result in results)
     for result in results:
-        key = result["partialFingerprints"]["xpqaDiagnostic/v1"]
-        counts[key] = counts.get(key, 0) + 1
-    for result in results:
-        key = result["partialFingerprints"]["xpqaDiagnostic/v1"]
-        if counts[key] > 1:
-            result["partialFingerprints"] = {"xpqaOccurrence/v1": result["properties"]["occurrence"]}
+        properties = result["properties"]
+        if counts[properties["findingId"]] > 1:
+            result["partialFingerprints"] = {"xpqaOccurrence/v1": properties["occurrence"]}
     return {
         "$schema": "https://schemastore.azurewebsites.net/schemas/json/sarif-2.1.0-rtm.5.json",
         "version": "2.1.0",

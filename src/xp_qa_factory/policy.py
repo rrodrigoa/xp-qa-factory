@@ -1,7 +1,8 @@
 import math
+import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import yaml
 
@@ -88,6 +89,7 @@ class Policy:
     external: tuple[ExternalTool, ...]
     metric_gates: tuple[dict[str, Any], ...] = ()
     trusted_inputs: dict[str, str] | None = None
+    file_extensions: tuple[str, ...] = (".py",)
 
     @classmethod
     def load(cls, path: Path) -> "Policy":
@@ -116,6 +118,7 @@ class Policy:
                 "external",
                 "metric_gates",
                 "trusted_inputs",
+                "file_extensions",
             },
         )
         if type(data.get("schema")) is not int or data["schema"] != 1:
@@ -173,6 +176,11 @@ class Policy:
             raise ValueError("External provider names must be unique and not reserved")
         if set(providers) - set(BUILTINS) - set(names) or set(required) - set(providers):
             raise ValueError("Unknown provider or required provider not enabled")
+        extensions = _strings(data.get("file_extensions", [".py"]), "file_extensions")
+        if any(not re.fullmatch(r"\.[A-Za-z0-9]+", ext) for ext in extensions):
+            raise ValueError("file_extensions must contain suffixes such as .ts")
+        if extensions != (".py",) and (set(providers) & set(BUILTINS) or not required):
+            raise ValueError("Non-Python scopes require operator-configured external providers")
         if thresholds and "coverage" not in required:
             raise ValueError("Coverage thresholds require coverage as a required provider")
         gates = data.get("metric_gates", [])
@@ -206,12 +214,13 @@ class Policy:
             tests,
             providers,
             required,
-            dict(thresholds),
+            cast(dict[str, float], dict(thresholds)),
             timeout,
             options,
             external,
-            tuple(gates),
-            inputs,
+            tuple(cast(list[dict[str, Any]], gates)),
+            cast(dict[str, str], inputs),
+            extensions,
         )
 
 

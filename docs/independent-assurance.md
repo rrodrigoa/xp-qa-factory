@@ -11,7 +11,7 @@ python -m pip install PyYAML pytest
 python -m pytest -q assurance/tests
 ```
 
-Build the verifier from a reviewed exact commit, not a candidate checkout. Use the existing `resources/verification-requirements.txt` as a version-pinned starting point; qualify the actual dependency and native binary hashes and Python/Node versions. Build context should be an extracted `git archive` of the verifier commit (not an arbitrary working tree). A suitable digest-pinned Python 3.13.18 base image must be selected and recorded by the operator. Do not use an invented digest. Build, run smoke checks with the network disabled and non-root UID, then push to an operator-controlled registry and resolve the published image digest. `assurance/Dockerfile` is an unqualified build recipe; the exact historical image should be recovered if available. Pyright offline cache and the native mutation suite require live qualification.
+Build the verifier from an extracted `git archive` of a reviewed commit. The recipe supplies a digest-pinned Python image and pinned Python and Node versions. Qualify the actual dependency and native binary hashes, including the native mutation suite, before approving an independent verifier. The [evaluator release workflow](github-integration.md#release-and-hosted-fixture-verification) verifies offline Pyright and exercises the PR fixture before publishing a registry digest. Preserve the exact historical image separately if it is available.
 
 ```bash
 VERIFIER_REF=985361fcf354edb75d5a46e2ca60fa91104d62ca
@@ -77,7 +77,7 @@ gh api repos/OWNER/AUTHORITY/dispatches --method POST \
   -f 'client_payload[candidate_sha]=EXACT_40_CHARACTER_SHA'
 ```
 
-The webhook bridge is not deployed or implemented in this overlay; no privileged `pull_request_target` or `workflow_run` consumes candidate-controlled artifacts. The separate publisher job validates head identity, parses changed lines, uses GitHub REST create-review `commit_id`, `path`, `line`, `side=RIGHT` and `event=COMMENT`. It publishes at most 25 inline comments in the supplied workflow, deduplicates by bot identity and commit/policy, and includes a review body linking complete artifacts for unchanged/unanchored/overflow findings. Native observations are not promoted to policy violations. Truncated/binary/missing patches generate no inline anchor. Same SHA review is intentionally deduplicated; new SHA receives a new review. Remaining race between head check and POST is bound to the old commit; GitHub may mark comments outdated. No writes to candidate source, PR merge or branch status are performed by the publisher.
+The separate authority publisher uses the same `pr_progress.py` lifecycle as the in-repository action. It checks the head SHA, posts up to 25 new findings on changed lines, updates the bot summary, and uses GitHub review-thread mutations when a compatible static evaluation resolves or reintroduces a finding. Complete evidence includes unchanged, unanchored and overflow findings. The external authority accepts manual dispatch. An operator-provided webhook bridge can dispatch it automatically. For automatic publication within a consumer repository, use the [reusable PR workflow](github-integration.md).
 
 ## Trust boundaries and acceptance semantics
 

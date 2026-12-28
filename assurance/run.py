@@ -35,7 +35,8 @@ def snapshot(repo, commit, output):
     output.mkdir(parents=True, exist_ok=False)
     archive = output/'source.tar'
     with archive.open('wb') as stream:
-        subprocess.run(['git','-C',str(repo),'archive','--format=tar',commit],stdout=stream,check=True)
+        subprocess.run(['git','-C',str(repo),'-c','core.autocrlf=false','-c','core.eol=lf',
+                        'archive','--format=tar',commit],stdout=stream,check=True)
     target = output/'source'
     target.mkdir()
     with tarfile.open(archive) as tar:
@@ -89,13 +90,14 @@ def static_policy(full):
     return policy
 
 
-def execute(image, source, policy, evidence, runtime, seconds):
+def execute(image, source, policy, evidence, runtime, seconds, project="."):
     evidence.mkdir()
     evidence.chmod(0o777)
     name = 'xpqa-'+hashlib.sha256(str(evidence).encode()).hexdigest()[:20]
     args = ['docker','run','--rm','--name',name,'--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--user=65532:65532','--log-driver=none','--memory=4g','--cpus=2','--pids-limit=256','--tmpfs=/tmp:rw,nosuid,nodev,size=1g','--workdir=/tmp','--env=HOME=/tmp','--env=PYTHONDONTWRITEBYTECODE=1','--env=PYTEST_DISABLE_PLUGIN_AUTOLOAD=1','--mount',f'type=bind,src={source},dst=/candidate,readonly','--mount',f'type=bind,src={policy},dst=/policy.yaml,readonly','--mount',f'type=bind,src={evidence},dst=/evidence','--entrypoint=xp-qa',image,'/candidate','--policy','/policy.yaml','--output','/evidence/bundle']
     if runtime:
         args.append('--run-tests')
+    args[args.index('/candidate')] = (Path('/candidate') / project).as_posix()
     try:
         result = subprocess.run(args,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=seconds,check=False)
         return result.returncode
@@ -169,7 +171,8 @@ def run(args):
                             raise ValueError('Evidence bundle verification failed')
                         if (bundle/'summary.yaml').stat().st_size > 25*1024*1024:
                             raise ValueError('Summary too large')
-                        data = write_feedback(bundle/'summary.yaml',out/(mode+'-feedback'),args.commit,status)
+                        data = write_feedback(bundle/'summary.yaml',out/(mode+'-feedback'),args.commit,status,
+                                              source,prompt=mode=='static')
                         item['reported_outcome'] = data['outcome']
                         sarif = export_sarif(data, paths, 5000)
                         (out / (mode + '-feedback') / 'results.sarif').write_text(

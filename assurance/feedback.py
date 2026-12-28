@@ -6,9 +6,10 @@ import re
 from pathlib import Path, PurePosixPath
 
 import yaml
+from source_identity import hash_fields, source_lookup
 
 
-LOCATION = re.compile(r'^([^:\r\n]+\.py)(?::([1-9]\d*))?(?::([1-9]\d*))?$')
+LOCATION = re.compile(r'^([^:\r\n]+)(?::([1-9]\d*))?(?::([1-9]\d*))?$')
 
 
 def location(value):
@@ -74,19 +75,24 @@ def fingerprint(provider, finding, loc):
     return hashlib.sha256(json.dumps(identity, sort_keys=True, default=str).encode()).hexdigest()[:24]
 
 
-def build(summary, commit, evidence_status):
+def build(summary, commit, evidence_status, source=None):
     if summary.get('schema') != 'xp-qa-factory/summary/v1':
         raise ValueError('Unsupported summary schema')
     if not (commit is None and evidence_status == 'historical_unverified' and summary.get('historical_context')) and not re.fullmatch('[0-9a-f]{40}', commit or ''):
         raise ValueError('Full commit SHA required')
     gates = {g['name']: g for g in summary['gates']}
     records = []
+    anchor = source_lookup(source)
     for provider in summary['providers']:
         name = provider['provider']
         for f in provider['findings']:
             loc = location(f.get('location'))
             kind, action, validation = guidance(name, f)
-            records.append({'id': fingerprint(name, f, loc), 'provider': name, 'kind': kind,
+            legacy_id = fingerprint(name, f, loc)
+            code, symbol = anchor(loc)
+            fallback = ((loc or {}).get('path'), diagnostic_identity_text(f))
+            stable_id = hash_fields(name, f.get('native_rule'), kind, f.get('symbol') or symbol, code or fallback)
+            records.append({'id': stable_id, 'legacy_occurrence': legacy_id, 'provider': name, 'kind': kind,
                             'location': loc, 'original_location': f.get('location'), 'symbol': f.get('symbol'),
                             'native_rule': f.get('native_rule'), 'native_severity': f.get('native_severity'),
                             'provider_gate': gates.get(name, {}).get('status', 'not_required'),
@@ -180,13 +186,57 @@ def load_yaml(path):
     return data
 
 
-def write_feedback(summary_path, output, commit, evidence_status):
-    data = build(load_yaml(summary_path), commit, evidence_status)
+def write_feedback(summary_path, output, commit, evidence_status, source=None, top=20, *, prompt=True):
+    data = build(load_yaml(summary_path), commit, evidence_status, source)
     output.mkdir(parents=True, exist_ok=True)
     (output/'agent-feedback.yaml').write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding='utf-8')
     (output/'repair-plan.yaml').write_text(yaml.safe_dump(repair_plan(data),sort_keys=False,allow_unicode=True),encoding='utf-8')
     (output/'repair-queue.html').write_text(render(data), encoding='utf-8')
+    if prompt:
+        (output/'agent-feedback.md').write_text(agent_prompt(data, top), encoding='utf-8')
     return data
+
+
+def agent_prompt(data, top):
+    if not 1 <= top <= 100:
+        raise ValueError("Agent task limit must be 1..100")
+    ranks = {"critical": 0, "error": 1, "high": 1, "warning": 2, "medium": 2, "low": 3}
+    ordered = sorted(data["findings"], key=lambda f: ranks.get(
+        str(f["native_severity"]).lower(), 4
+    ))
+    regression = data.get("regression")
+    lines = [
+        "# XP QA repair tasks", "",
+        f"Evaluated commit: {data['candidate_commit']}",
+        f"Engineering outcome: {data['outcome']}",
+        "Certification: not_established. Diagnostic evidence, not proof.",
+        "", data["instructions"], "",
+    ]
+    if data["blockers"]:
+        lines += ["## Gate context", ""]
+    for blocker in data["blockers"][:top]:
+        lines.append(f"- Gate {blocker['gate']} ({blocker['status']}). {blocker['next_action']}")
+    if regression:
+        lines += ["", f"Regression gate: {regression['status']}"]
+        for row in regression["degraded_metrics"]:
+            lines.append(f"- {row['metric']} changed from {row['before']} to {row['after']}.")
+        lines += [f"- {problem}" for problem in regression["problems"]]
+        ordered = [f for f in ordered if f["id"] in regression["new_findings"]]
+    lines += ["", "## Findings", ""]
+    seen = set()
+    for finding in ordered:
+        key = finding["id"]
+        if key in seen:
+            continue
+        seen.add(key)
+        if len(seen) > top:
+            break
+        loc = finding.get("location") or {}
+        where = f"{loc.get('path', 'unlocated')}:{loc.get('line') or '?'}"
+        text = " ".join(str(finding["explanation"]).split())[:500]
+        lines.append(f"- `{key}` {finding['provider']} at {where}. "
+                     f"{finding['action']} Verify: {finding['validation']} Native data: {text}")
+    return "\n".join(lines) + "\n"
 
 
 def main():

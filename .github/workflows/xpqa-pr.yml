@@ -1,0 +1,63 @@
+name: XP QA pull request publication
+on:
+  workflow_call:
+    inputs:
+      action-ref:
+        required: true
+        type: string
+      image:
+        required: true
+        type: string
+      policy:
+        required: true
+        type: string
+      project:
+        default: '.'
+        type: string
+      mode:
+        default: regression
+        type: string
+      publish:
+        default: review
+        type: string
+      pr-number:
+        default: ''
+        type: string
+permissions:
+  contents: read
+jobs:
+  verify:
+    uses: ./.github/workflows/xpqa-reusable.yml
+    with:
+      action-ref: ${{ inputs.action-ref }}
+      image: ${{ inputs.image }}
+      policy: ${{ inputs.policy }}
+      project: ${{ inputs.project }}
+      mode: ${{ inputs.mode }}
+  publish:
+    needs: verify
+    if: |
+      !cancelled() && inputs.publish != 'none' && needs.verify.outputs.publication-artifact != '' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    concurrency:
+      group: xpqa-publish-${{ github.repository }}-${{ inputs.pr-number || github.event.pull_request.number || github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: rrodrigoa/xp-qa-factory
+          ref: ${{ inputs.action-ref }}
+          path: .xpqa-evaluator
+          persist-credentials: false
+      - uses: ./.xpqa-evaluator
+        with:
+          publish: ${{ inputs.publish }}
+          pr-number: ${{ inputs.pr-number || github.event.pull_request.number }}
+          expected-commit: ${{ github.event.pull_request.head.sha || github.sha }}
+          feedback-artifact: ${{ needs.verify.outputs.publication-artifact }}

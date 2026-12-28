@@ -8,6 +8,7 @@ from typing import Any
 from ..model import Context, Finding, Result, Status, ToolEvidence
 from ..policy import ExternalTool
 from ..runner import CommandRunner
+from .sarif import sarif_findings as sarif_findings
 
 
 def _pointer(value: str) -> str:
@@ -132,32 +133,6 @@ def diagnostics(
             "classification": "Radon native rank; observations, not violations",
         }
     raise ValueError(f"Unknown structured tool: {tool}")
-
-
-def sarif_findings(data: Any, evidence: str) -> tuple[Finding, ...]:
-    if data.get("version") != "2.1.0":
-        raise ValueError("Expected SARIF 2.1.0")
-    findings = []
-    for i, run in enumerate(data["runs"]):
-        for j, record in enumerate(run.get("results", [])):
-            locations = record.get("locations", [])
-            physical = locations[0].get("physicalLocation", {}) if locations else {}
-            region = physical.get("region", {})
-            message = record["message"]
-            findings.append(
-                Finding(
-                    record.get("ruleId"),
-                    message.get("text", message.get("markdown", "")),
-                    evidence,
-                    f"/runs/{i}/results/{j}",
-                    physical.get("artifactLocation", {}).get("uri"),
-                    region.get("startLine"),
-                    region.get("startColumn"),
-                    record.get("level"),
-                    record,
-                )
-            )
-    return tuple(findings)
 
 
 def crosshair_findings(text: str, evidence: str, root: Path) -> tuple[Finding, ...]:
@@ -494,7 +469,7 @@ class ExternalProvider:
             elif run.status == "completed" and spec.format != "text":
                 native = json.loads(run.text())
                 if spec.format == "sarif":
-                    findings = sarif_findings(native, run.stdout.name)
+                    findings = sarif_findings(native, run.stdout.name, context.root)
                     metrics = {"native_results": len(findings)}
                     if findings and status == "completed":
                         status = "findings"

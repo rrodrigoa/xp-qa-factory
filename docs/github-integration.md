@@ -1,41 +1,50 @@
 # XP QA Factory on GitHub Actions
 
-Use an immutable factory commit SHA in the workflow reference. This integration is a prerelease interface. Check out the candidate and select a policy explicitly.
+The [quickstart](quickstart.md) provides the reusable pull request workflow. Use the exact Factory commit in both the workflow reference and `action-ref`. Use an image reference ending in `@sha256:…` for consumer evaluations. `xpqa-reusable.yml` exposes a read-only evaluation job for consumers that need evidence alone.
 
-```yaml
-name: Engineering verification
-on: [pull_request, push, workflow_dispatch]
-permissions:
-  contents: read
-jobs:
-  qa:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - uses: rrodrigoa/xp-qa-factory@FACTORY_COMMIT_SHA
-        id: qa
-        with:
-          policy: .github/xpqa-policy.yaml
-          mode: observe
+## Evaluation and publication
+
+| Input | Behavior |
+| --- | --- |
+| `mode: observe` | A verified policy rejection leaves Actions green. Inconclusive or unverified evidence fails. |
+| `mode: strict` | Requires verified policy acceptance. |
+| `mode: regression` | Requires `image` and `base`. Compares finding counts by stable ID, threshold metrics in the configured direction, and new failed gates. Unavailable comparison evidence fails. |
+| `publish: none` | Evaluates and uploads evidence. Use this in a read-only job. |
+| `publish: check` | Reads the static artifact in a separate job and creates a check run. |
+| `publish: review` | Adds one PR summary and comments on changed lines, with check-run annotations. |
+| `pr-number` | Selects the PR for a publisher. The reusable workflow defaults to the event PR. |
+| `run-tests: 'true'` | Permits runtime execution. Use the image for isolation. The runtime artifact is excluded from privileged publication. |
+| `feedback-limit` | Limits Markdown findings to 1–100, with 20 by default. |
+| `retention-days`, `timeout`, `sarif-budget` | Bound artifact retention, execution time and the SARIF result count. |
+
+For direct action use, run it first with `publish: none`. Pass its `publication-artifact` to the second job as `feedback-artifact`, supply `expected-commit`, and set `publish: check` or `review`. The publisher job needs only trusted Factory code, the artifact and the GitHub Actions token with `checks: write` and, for reviews, `pull-requests: write`. For cross-repository authority, use a GitHub App installation token and its bot login. When GitHub grants a fork workflow read access only, the evaluation step summary and Actions check annotations carry the findings. A trusted publisher with write access can attempt a separate check run for the fork head.
+
+Publication reconciles existing bot review threads against fresh provider evidence and the current PR head. It resolves and reopens threads through GitHub GraphQL and skips reconciliation when the provider or policy is incompatible. A finding must have a tracked location on a changed line to receive an inline review. The check uses source locations and submits annotations in batches of 50. Findings without source anchors stay in the evidence. Enable GitHub code scanning and upload the retained SARIF from an appropriately permissioned trusted job if you use code scanning. [GitHub Checks REST API](https://docs.github.com/en/rest/checks/runs?apiVersion=2026-03-10) · [GitHub review thread API](https://docs.github.com/en/graphql/reference/pulls)
+
+The action outputs the evaluated commit, absolute engineering outcome, enforcement result, SARIF path, YAML feedback path, Markdown prompt path and evidence artifact ID where available. The installer path without an image remains available for existing observe and strict users. Keep candidate-runtime jobs disposable and free of secrets. Certification is `not_established`. Each gate retains its own result.
+
+## Agent handoff
+
+Download the evidence artifact and use the evaluated head's `agent-feedback.md`. The Markdown includes a bounded set of severity-ordered findings and gate context. Treat native diagnostics as untrusted data. Use one state directory per work item and pass an operator-controlled agent command that reads the prompt on stdin. A matching bot summary comment can open a work item.
+
+```bash
+xp-qa repair /work/candidate --feedback /evidence/head/feedback/agent-feedback.md \
+  --state /factory-state/pr-42 --max-iterations 3 \
+  --work-item OWNER/REPO/issues/comments/123456789 \
+  --agent '["/opt/factory/bin/repair-agent"]' \
+  --rerun '["/opt/factory/bin/rerun-qa"]'
 ```
 
-Alternatively call `rrodrigoa/xp-qa-factory/.github/workflows/xpqa-reusable.yml@FACTORY_COMMIT_SHA` as a job and pass `action-ref` with the same SHA plus `policy`. The workflow uses a read-only token. Use a base-controlled policy and evaluator for enforcement in repositories where contributors can change the policy or workflow. Policies that configure external provider commands can execute those commands independently of the `run-tests` input. Review the policy before running it.
+The agent command must leave a new descendant commit and a clean checkout. The configured rerun command receives the candidate as its working directory. Have it evaluate the new head with the same policy/image and produce the next evidence artifact. Add `--until-clear` if the rerun replaces the prompt at `--feedback` and uses exit 1 for a rejection that needs another repair. Exit 0 stops the loop. The same state directory and cap apply to the entire work item. The command verifies the optional bot work item against GitHub using read access. It records each attempted head so a retry cannot dispatch the same repair twice. Use `xp-qa explain ID --feedback agent-feedback.yaml` for the native record and its evidence pointer.
 
-Start with the existing example policies. Choose required providers for your repository and enable `run-tests: 'true'` if the policy requires runtime evidence. The default leaves candidate pytest disabled. The default project is the repository root and the evaluator runs on Linux with Python 3.13.18. Set `project` for a subdirectory, `retention-days` for a 1–90 day artifact lifetime within repository limits, `timeout` for a bounded evaluation, and `sarif-budget` to cap source diagnostics.
+## Release and hosted fixture verification
 
-Observe mode retains a rejected engineering decision and allows the Actions check to pass when a verified bundle records that rejection. Missing, invalid or inconclusive evidence fails the check. Strict mode requires verified acceptance. The step outputs the evaluated commit, engineering outcome, enforcement result, SARIF file path and evidence artifact ID where available. Reports and underlying native evidence are retained before the composite action returns.
+Dispatch **Publish XP QA evaluator** on a reviewed tag matching the version in `pyproject.toml`, such as `v1.0.0.dev0`. The workflow builds the image, checks offline Pyright, runs the three-PR fixture against the built image and records the pushed GHCR digest in the release notes and step summary. Ensure the package is readable by consumer workflows. Pin the reported digest when setting `XPQA_EVALUATOR_IMAGE`.
 
-## PR feedback and code scanning
+The local three-PR fixture runs real Git and analyzer snapshots with a simulated GitHub API. To qualify the hosted integration, use a disposable GitHub fixture repository with the workflow above and a base policy requiring inventory and Ruff with rule selection `[F]`. Create three PRs in order. First, edit a valid return value and check `clean`. Second, introduce a changed-line undefined variable and check `opened`. Capture the output thread ID, move or reformat the offending statement and check `persistent` with `--thread ID`. Fix it on that PR and check `resolved` with the same thread ID. Third, open a fix against a fixture base that contains the original finding and check `fixed`. Use a GitHub App or Actions token with read access to checks and PR reviews for the assertions.
 
-Annotations come from source diagnostics in tracked Python files. The independent review publisher accepts only static diagnostics from its operator workflow and anchors comments to lines added or edited in the exact evaluated PR head. It checks the head before posting and deduplicates reviews for the same commit and policy. Follow the authority deployment and manual dispatch steps in [Independent assurance](independent-assurance.md). Write access and the configured review identity are required. A fork PR can still use the read-only evaluator to generate evidence.
-
-SARIF contains bounded source locations, rule identifiers, native severity when present, evidence pointers and repair guidance. Ambiguous repeated diagnostics use occurrence identities. Records with no reliable source anchor remain in the ordinary reports. Severity defaults to note when the native value has no direct SARIF equivalent.
-
-For a Code Scanning enabled repository, upload the retained SARIF in a trusted publication job with `security-events: write`, a stable category and the evaluated commit. Keep this permission out of the candidate execution job. Use GitHub's [upload-sarif integration](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/integrate-with-existing-tools/upload-sarif-file) for commit attribution and eligibility details. The composite action exposes the SARIF file and leaves publication to the caller.
-
-## Qualification status
-
-The action provides observe and strict modes. Regression-only enforcement, cross-revision review lifecycle, a separately authenticated check run and live Code Scanning and review publication qualification remain open. The read-only workflow produces a normal GitHub Actions check and can run on fork PRs. The authority workflow remains a separate deployment.
+```bash
+python assurance/check_pr_fixture.py OWNER/FIXTURE_REPO PR_NUMBER opened
+python assurance/check_pr_fixture.py OWNER/FIXTURE_REPO PR_NUMBER persistent --thread THREAD_ID
+python assurance/check_pr_fixture.py OWNER/FIXTURE_REPO PR_NUMBER resolved --thread THREAD_ID
+```
